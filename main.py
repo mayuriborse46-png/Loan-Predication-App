@@ -1,58 +1,75 @@
-# Logistic Regression
+
 import pandas as pd
-import numpy as np
-import seaborn as sns
-import matplotlib.pyplot
-df= pd.read_csv("loan.csv")
-print(df.head())
-print(df.columns)
-del df["Loan_ID"]
-print(df.isnull().sum())
-# Handling The missing values
-
-num_cols=df.select_dtypes(include="number").columns
-print(num_cols)
-
-# step 5-handling the missing values
-for i in df.columns:
-    if df[i].dtypes=="number":
-        Q1 = df[i].quantile(0.25)
-        Q3 = df[i].quantile(0.75)
-        IQR = Q3 - Q1
-        lower = Q1 - 1.5 * IQR
-        upper = Q3 + 1.5 * IQR
-        ouliers = ((df[i] < lower) | (df[i] > upper)).sum()
-        if outliers>0:
-            df[i]=df[i].fillna(df[i].median())
-        else:
-            df[i]=df[i].fillna(df[i].mean())
-    else:
-        df[i]=df[i].fillna(df[i].mode()[0])
-        
-print(df.isnull().sum().sum())
-
-from sklearn.preprocessing import LabelEncoder
-le=LabelEncoder()
-cat_cols=df.select_dtypes(include="object").columns
-cat_cols
-for i in cat_cols:
-    df[i]=le.fit_transform(df[[i]])
-
-print(df.head())
-
-# Extract X and y
-X=df.drop("Loan_Status",axis=1)
-y=df["Loan_Status"]
-# Splitting
-from sklearn.model_selection import train_test_split
-X_train,X_test,y_train,y_test=train_test_split(X,y,test_size=0.2)
-# Fit the model
-from sklearn.linear_model import LogisticRegression
-log=LogisticRegression()
-# fit the model
-model=log.fit(X_train,y_train)
-
- # Save the trained model as pickel file
 import joblib
-joblib.dump(model,"Logistic_model.pkl")
-print("Model saved successfully")
+
+from sklearn.model_selection import train_test_split
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import Pipeline
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, classification_report
+
+# 1. Load Dataset
+df = pd.read_csv("loan.csv")
+
+# 2. Remove Loan_ID
+df.drop(columns=["Loan_ID"], inplace=True, errors="ignore")
+
+# 3. Separate Input and Output
+X = df.drop("Loan_Status", axis=1)
+y = df["Loan_Status"]
+
+# 4. Identify categorical and numerical columns
+cat_cols = X.select_dtypes(include=["object"]).columns.tolist()
+num_cols = X.select_dtypes(exclude=["object"]).columns.tolist()
+
+# 5. Handle missing numerical values
+num_pipeline = Pipeline([
+    ("imputer", SimpleImputer(strategy="median")),
+    ("scaler", StandardScaler())
+])
+
+# 6. Handle missing categorical values
+cat_pipeline = Pipeline([
+    ("imputer", SimpleImputer(strategy="most_frequent")),
+    ("encoder", OneHotEncoder(handle_unknown="ignore"))
+])
+
+# 7. Combine preprocessing
+preprocessor = ColumnTransformer([
+    ("num", num_pipeline, num_cols),
+    ("cat", cat_pipeline, cat_cols)
+])
+
+# 8. Create Logistic Regression model
+model = Pipeline([
+    ("preprocessor", preprocessor),
+    ("classifier", LogisticRegression(max_iter=2000))
+])
+
+# 9. Split Dataset
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y,
+    test_size=0.20,
+    random_state=42,
+    stratify=y
+)
+
+# 10. Train Model
+model.fit(X_train, y_train)
+
+# 11. Check Accuracy
+y_pred = model.predict(X_test)
+
+accuracy = accuracy_score(y_test, y_pred)
+
+print("Model Accuracy:", accuracy * 100, "%")
+print(classification_report(y_test, y_pred))
+
+# 12. Save Complete Model
+model.fit(X, y)
+
+joblib.dump(model, "Logistic_model.pkl")
+
+print("Model saved successfully!")
